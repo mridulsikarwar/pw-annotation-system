@@ -787,6 +787,11 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
         with open(file_path, "rb") as f:
             self.wfile.write(f.read())
 
+    def do_HEAD(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
@@ -832,7 +837,7 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
             fps = int(data.get("fps", 30))
 
             bg_path = os.path.join(BASE_DIR, "background_slide.png")
-            audio_path = "/Users/mridulsikarwar/.gemini/antigravity/brain/df564272-90b5-4595-b982-3c967f767380/.user_uploaded/media_1795881555859_2622260b.mpeg"
+            audio_path = os.path.join(BASE_DIR, "Audio.mpeg")
             transcript_path = os.path.join(BASE_DIR, "whisper_transcript.json")
             output_video = os.path.join(BASE_DIR, "final_annotated_solution.mp4")
 

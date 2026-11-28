@@ -206,7 +206,7 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Automated Annotation System")
     parser.add_argument("--bg", default="background_slide.png", help="Path to slide/image/pptx")
-    parser.add_argument("--audio", default="/Users/mridulsikarwar/.gemini/antigravity/brain/df564272-90b5-4595-b982-3c967f767380/.user_uploaded/media_1795881555859_2622260b.mpeg", help="Path to narration audio")
+    parser.add_argument("--audio", default="Audio.mpeg", help="Path to narration audio")
     parser.add_argument("--transcript", default="whisper_transcript.json", help="Path to whisper transcript")
     parser.add_argument("--output", default="final_annotated_solution.mp4", help="Output MP4 video path")
     parser.add_argument("--fps", type=int, default=30, help="Frames per second")
