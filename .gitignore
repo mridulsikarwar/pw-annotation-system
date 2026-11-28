@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+/tmp/
+uploads/*
+!uploads/.gitkeep
+sample_video.mp4
