@@ -449,8 +449,8 @@ HTML_PAGE = """<!DOCTYPE html>
             </div>
         </div>
 
-        <!-- KEYFRAME SNAPSHOT VERIFICATION GALLERY -->
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl mb-12">
+        <!-- KEYFRAME SNAPSHOT VERIFICATION GALLERY (Hidden until video is generated) -->
+        <div id="snapshotGallery" class="hidden bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl mb-12">
             <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
                 <div>
                     <h3 class="text-base font-bold text-white">Solution Progression Snapshots</h3>
@@ -605,6 +605,10 @@ HTML_PAGE = """<!DOCTYPE html>
             document.getElementById('audioStatusBadge').innerText = 'Sample Audio Ready';
             document.getElementById('audioStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
 
+            document.getElementById('emptyStudioState').classList.add('hidden');
+            document.getElementById('studioSection').classList.remove('hidden');
+            document.getElementById('snapshotGallery').classList.remove('hidden');
+
             uploadedBgFile = null;
             uploadedAudioFile = null;
         }
@@ -617,6 +621,9 @@ HTML_PAGE = """<!DOCTYPE html>
             document.getElementById('bgPreviewContainer').classList.add('hidden');
             document.getElementById('bgStatusBadge').innerText = 'No file selected';
             document.getElementById('bgStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-medium';
+            document.getElementById('emptyStudioState').classList.remove('hidden');
+            document.getElementById('studioSection').classList.add('hidden');
+            document.getElementById('snapshotGallery').classList.add('hidden');
         }
 
         function clearAudioFile() {
@@ -628,6 +635,9 @@ HTML_PAGE = """<!DOCTYPE html>
             document.getElementById('audioPreviewPlayer').src = '';
             document.getElementById('audioStatusBadge').innerText = 'No file selected';
             document.getElementById('audioStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-medium';
+            document.getElementById('emptyStudioState').classList.remove('hidden');
+            document.getElementById('studioSection').classList.add('hidden');
+            document.getElementById('snapshotGallery').classList.add('hidden');
         }
 
         function handleBgFileSelect(event) {
@@ -771,6 +781,7 @@ HTML_PAGE = """<!DOCTYPE html>
                     // Reveal studio section & hide empty state
                     document.getElementById('emptyStudioState').classList.add('hidden');
                     document.getElementById('studioSection').classList.remove('hidden');
+                    document.getElementById('snapshotGallery').classList.remove('hidden');
 
                     // Reload video player
                     const player = document.getElementById('player');
