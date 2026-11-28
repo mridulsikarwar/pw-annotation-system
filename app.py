@@ -29,7 +29,7 @@ pipeline_state = {
     "progress": 0,
     "message": "Ready to generate annotations",
     "video_url": "/final_annotated_solution.mp4",
-    "video_ready": os.path.exists(os.path.join(BASE_DIR, "final_annotated_solution.mp4")),
+    "video_ready": False,
     "current_step": 0,
     "total_steps": 5
 }
@@ -140,14 +140,14 @@ HTML_PAGE = """<!DOCTYPE html>
                 <div>
                     <h3 class="text-base font-bold text-white flex items-center gap-2">
                         <span class="w-6 h-6 rounded-md bg-red-600/20 text-red-400 flex items-center justify-center text-xs font-bold">1</span>
-                        System Inputs (Slide + Audio)
+                        Upload System Inputs
                     </h3>
-                    <p class="text-xs text-slate-400">Upload your own files or click the sample demo buttons below.</p>
+                    <p class="text-xs text-slate-400">Upload your own question slide (PPTX/PNG/JPG) and voice narration (MPEG/MP3/WAV) to produce the synchronized video.</p>
                 </div>
                 <div class="flex items-center gap-2">
-                    <button onclick="loadSampleFiles()" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition flex items-center gap-1.5 shadow">
+                    <button onclick="loadSampleFiles()" class="px-3.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700/80 transition flex items-center gap-1.5 shadow">
                         <svg class="w-3.5 h-3.5 text-amber-400" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path></svg>
-                        Load PW Sample Demo (QuestionPPT + Audio)
+                        Test with Sample Demo (Distance Formula)
                     </button>
                 </div>
             </div>
@@ -160,29 +160,34 @@ HTML_PAGE = """<!DOCTYPE html>
                         <div class="flex items-center justify-between mb-3">
                             <span class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                                 <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                                Input 1: Background Question Image
+                                Input 1: Question Slide (Image / PPTX)
                             </span>
-                            <span id="bgStatusBadge" class="text-[10px] px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">Demo Slide Ready</span>
+                            <span id="bgStatusBadge" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-medium">No file selected</span>
                         </div>
-                        <p class="text-xs text-slate-400 mb-3">Accepts PNG, JPG, or PPTX presentation slides.</p>
+                        <p class="text-xs text-slate-400 mb-3">Select your question slide, presentation (.pptx), or diagram image.</p>
 
                         <!-- Upload Dropzone -->
-                        <div id="dropzoneBg" onclick="document.getElementById('fileInputBg').click()" class="cursor-pointer border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl p-4 text-center transition bg-slate-900/40">
+                        <div id="dropzoneBg" onclick="document.getElementById('fileInputBg').click()" class="cursor-pointer border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl p-5 text-center transition bg-slate-900/40 group">
                             <input type="file" id="fileInputBg" accept="image/*,.pptx" class="hidden" onchange="handleBgFileSelect(event)">
                             <div id="bgPlaceholder">
-                                <svg class="w-8 h-8 text-slate-500 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
-                                <p class="text-xs text-slate-300 font-medium">Click to upload question slide</p>
-                                <p class="text-[10px] text-slate-500 mt-0.5">PNG, JPG, or PPTX (Auto 1080p fit)</p>
+                                <div class="w-12 h-12 rounded-xl bg-slate-800 group-hover:bg-blue-600/20 text-slate-400 group-hover:text-blue-400 mx-auto mb-2 flex items-center justify-center transition">
+                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                                </div>
+                                <p class="text-xs text-slate-200 font-semibold">Click or drag & drop Question Slide</p>
+                                <p class="text-[10px] text-slate-400 mt-1">Supports PNG, JPG, or PPTX</p>
                             </div>
                             <div id="bgPreviewContainer" class="hidden">
-                                <img id="bgPreviewImg" class="w-full h-32 object-contain rounded-lg border border-slate-800 bg-white" src="/background_slide.png" alt="Preview">
-                                <p id="bgFilename" class="text-[11px] text-slate-300 font-medium mt-2 truncate">background_slide.png (1920×1080)</p>
+                                <img id="bgPreviewImg" class="w-full h-32 object-contain rounded-lg border border-slate-800 bg-white" src="" alt="Preview">
+                                <div class="flex items-center justify-between mt-2 pt-1 border-t border-slate-800">
+                                    <p id="bgFilename" class="text-[11px] text-slate-300 font-medium truncate">slide.png</p>
+                                    <button type="button" onclick="event.stopPropagation(); clearBgFile()" class="text-[10px] text-red-400 hover:underline">Remove</button>
+                                </div>
                             </div>
                         </div>
                     </div>
                     <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500">
-                        <span>Format: Standard 16:9 Canvas</span>
-                        <button onclick="previewDemoSlide()" class="text-blue-400 hover:underline">View Active Slide</button>
+                        <span>Canvas: Auto-scales to 1080p Full HD</span>
+                        <span id="bgActionHint" class="text-slate-400">Ready for upload</span>
                     </div>
                 </div>
 
@@ -194,27 +199,32 @@ HTML_PAGE = """<!DOCTYPE html>
                                 <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path></svg>
                                 Input 2: Teacher Narration Audio
                             </span>
-                            <span id="audioStatusBadge" class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">Demo Audio Ready</span>
+                            <span id="audioStatusBadge" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-medium">No file selected</span>
                         </div>
-                        <p class="text-xs text-slate-400 mb-3">Accepts MPEG, MP3, WAV, or M4A teacher audio.</p>
+                        <p class="text-xs text-slate-400 mb-3">Upload your educator's audio explanation or solution walkthrough.</p>
 
                         <!-- Audio Upload Dropzone -->
-                        <div id="dropzoneAudio" onclick="document.getElementById('fileInputAudio').click()" class="cursor-pointer border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-xl p-4 text-center transition bg-slate-900/40">
+                        <div id="dropzoneAudio" onclick="document.getElementById('fileInputAudio').click()" class="cursor-pointer border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-xl p-5 text-center transition bg-slate-900/40 group">
                             <input type="file" id="fileInputAudio" accept="audio/*,.mpeg" class="hidden" onchange="handleAudioFileSelect(event)">
                             <div id="audioPlaceholder">
-                                <svg class="w-8 h-8 text-slate-500 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path></svg>
-                                <p class="text-xs text-slate-300 font-medium">Click to upload narration audio</p>
-                                <p class="text-[10px] text-slate-500 mt-0.5">MPEG, MP3, WAV, M4A</p>
+                                <div class="w-12 h-12 rounded-xl bg-slate-800 group-hover:bg-emerald-600/20 text-slate-400 group-hover:text-emerald-400 mx-auto mb-2 flex items-center justify-center transition">
+                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path></svg>
+                                </div>
+                                <p class="text-xs text-slate-200 font-semibold">Click or drag & drop Teacher Audio</p>
+                                <p class="text-[10px] text-slate-400 mt-1">Supports MPEG, MP3, WAV, M4A</p>
                             </div>
                             <div id="audioPreviewContainer" class="hidden">
-                                <audio id="audioPreviewPlayer" controls class="w-full h-10 mt-1" src="/Audio.mpeg"></audio>
-                                <p id="audioFilename" class="text-[11px] text-slate-300 font-medium mt-2 truncate">Audio.mpeg (Duration: 70.8s)</p>
+                                <audio id="audioPreviewPlayer" controls class="w-full h-10 mt-1" src=""></audio>
+                                <div class="flex items-center justify-between mt-2 pt-1 border-t border-slate-800">
+                                    <p id="audioFilename" class="text-[11px] text-slate-300 font-medium truncate">audio.mp3</p>
+                                    <button type="button" onclick="event.stopPropagation(); clearAudioFile()" class="text-[10px] text-red-400 hover:underline">Remove</button>
+                                </div>
                             </div>
                         </div>
                     </div>
                     <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500">
-                        <span>Alignment: OpenAI Whisper Word-level</span>
-                        <span class="text-emerald-400">48 Audio Markers</span>
+                        <span>Acoustic Sync: OpenAI Whisper forced alignment</span>
+                        <span id="audioActionHint" class="text-slate-400">Ready for upload</span>
                     </div>
                 </div>
             </div>
@@ -263,8 +273,22 @@ HTML_PAGE = """<!DOCTYPE html>
             </div>
         </div>
 
-        <!-- OUTPUT VIDEO & INTERACTIVE TIMELINE STUDIO -->
-        <div id="studioSection" class="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-12">
+        <!-- EMPTY STUDIO STATE (Shown before first video is generated) -->
+        <div id="emptyStudioState" class="border border-dashed border-slate-800 bg-slate-900/40 rounded-2xl p-12 text-center mb-12">
+            <div class="w-16 h-16 rounded-2xl bg-slate-800/80 text-slate-400 mx-auto flex items-center justify-center mb-4">
+                <svg class="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+            </div>
+            <h3 class="text-base font-bold text-white mb-1">No Video Generated Yet</h3>
+            <p class="text-xs text-slate-400 max-w-md mx-auto mb-4">
+                Upload your question slide (PNG, JPG, or PPTX) in Input 1 and narration audio in Input 2 above, then click <strong>Generate Synchronized Annotation Video</strong> to start.
+            </p>
+            <button onclick="loadSampleFiles()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-medium transition border border-slate-700">
+                ✨ Or test with sample demo files
+            </button>
+        </div>
+
+        <!-- OUTPUT VIDEO & INTERACTIVE TIMELINE STUDIO (Initially hidden until generated) -->
+        <div id="studioSection" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-8 mb-12">
             <!-- Left: Video Player (8 Cols) -->
             <div class="lg:col-span-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-2xl flex flex-col justify-between">
                 <div>
@@ -556,6 +580,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <script>
         let uploadedBgFile = null;
         let uploadedAudioFile = null;
+        let isSampleLoaded = false;
         let pollInterval = null;
 
         function seekTo(seconds) {
@@ -565,32 +590,57 @@ HTML_PAGE = """<!DOCTYPE html>
         }
 
         function loadSampleFiles() {
-            // Load demo previews
+            isSampleLoaded = true;
             document.getElementById('bgPlaceholder').classList.add('hidden');
             document.getElementById('bgPreviewContainer').classList.remove('hidden');
             document.getElementById('bgPreviewImg').src = '/background_slide.png';
-            document.getElementById('bgFilename').innerText = 'background_slide.png (PW Distance Formula Slide)';
-            document.getElementById('bgStatusBadge').innerText = 'Sample Loaded';
+            document.getElementById('bgFilename').innerText = 'QuestionPPT.pptx (Sample Distance Formula Slide)';
+            document.getElementById('bgStatusBadge').innerText = 'Sample Slide Ready';
+            document.getElementById('bgStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-medium';
 
             document.getElementById('audioPlaceholder').classList.add('hidden');
             document.getElementById('audioPreviewContainer').classList.remove('hidden');
             document.getElementById('audioPreviewPlayer').src = '/Audio.mpeg';
-            document.getElementById('audioFilename').innerText = 'Audio.mpeg (PW Teacher Narration - 70.8s)';
-            document.getElementById('audioStatusBadge').innerText = 'Sample Loaded';
+            document.getElementById('audioFilename').innerText = 'Audio.mpeg (Sample Teacher Narration - 70.8s)';
+            document.getElementById('audioStatusBadge').innerText = 'Sample Audio Ready';
+            document.getElementById('audioStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
 
             uploadedBgFile = null;
             uploadedAudioFile = null;
+        }
+
+        function clearBgFile() {
+            uploadedBgFile = null;
+            isSampleLoaded = false;
+            document.getElementById('fileInputBg').value = '';
+            document.getElementById('bgPlaceholder').classList.remove('hidden');
+            document.getElementById('bgPreviewContainer').classList.add('hidden');
+            document.getElementById('bgStatusBadge').innerText = 'No file selected';
+            document.getElementById('bgStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-medium';
+        }
+
+        function clearAudioFile() {
+            uploadedAudioFile = null;
+            isSampleLoaded = false;
+            document.getElementById('fileInputAudio').value = '';
+            document.getElementById('audioPlaceholder').classList.remove('hidden');
+            document.getElementById('audioPreviewContainer').classList.add('hidden');
+            document.getElementById('audioPreviewPlayer').src = '';
+            document.getElementById('audioStatusBadge').innerText = 'No file selected';
+            document.getElementById('audioStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-medium';
         }
 
         function handleBgFileSelect(event) {
             const file = event.target.files[0];
             if (!file) return;
             uploadedBgFile = file;
+            isSampleLoaded = false;
 
             document.getElementById('bgPlaceholder').classList.add('hidden');
             document.getElementById('bgPreviewContainer').classList.remove('hidden');
             document.getElementById('bgFilename').innerText = `${file.name} (${(file.size/1024).toFixed(1)} KB)`;
-            document.getElementById('bgStatusBadge').innerText = 'Custom Slide Ready';
+            document.getElementById('bgStatusBadge').innerText = '✅ Custom Slide Loaded';
+            document.getElementById('bgStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-medium';
 
             if (file.type.startsWith('image/')) {
                 const reader = new FileReader();
@@ -607,11 +657,13 @@ HTML_PAGE = """<!DOCTYPE html>
             const file = event.target.files[0];
             if (!file) return;
             uploadedAudioFile = file;
+            isSampleLoaded = false;
 
             document.getElementById('audioPlaceholder').classList.add('hidden');
             document.getElementById('audioPreviewContainer').classList.remove('hidden');
             document.getElementById('audioFilename').innerText = `${file.name} (${(file.size/1024).toFixed(1)} KB)`;
-            document.getElementById('audioStatusBadge').innerText = 'Custom Audio Ready';
+            document.getElementById('audioStatusBadge').innerText = '✅ Custom Audio Loaded';
+            document.getElementById('audioStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
 
             const reader = new FileReader();
             reader.onload = (e) => {
@@ -625,6 +677,15 @@ HTML_PAGE = """<!DOCTYPE html>
         }
 
         async function startGeneration() {
+            if (!uploadedBgFile && !isSampleLoaded) {
+                alert('Please upload Input 1: A Question Slide (PNG, JPG, or PPTX).');
+                return;
+            }
+            if (!uploadedAudioFile && !isSampleLoaded) {
+                alert('Please upload Input 2: A Teacher Narration Audio file (MPEG, MP3, WAV).');
+                return;
+            }
+
             const btn = document.getElementById('btnGenerate');
             const btnText = document.getElementById('btnText');
             const spinner = document.getElementById('btnSpinner');
@@ -636,7 +697,7 @@ HTML_PAGE = """<!DOCTYPE html>
             progressCard.classList.remove('hidden');
 
             const payload = {
-                use_sample: (!uploadedBgFile && !uploadedAudioFile),
+                use_sample: isSampleLoaded && (!uploadedBgFile && !uploadedAudioFile),
                 fps: 30
             };
 
@@ -707,6 +768,10 @@ HTML_PAGE = """<!DOCTYPE html>
                     resetButton();
                     progressStepTitle.innerText = 'Generation Complete!';
 
+                    // Reveal studio section & hide empty state
+                    document.getElementById('emptyStudioState').classList.add('hidden');
+                    document.getElementById('studioSection').classList.remove('hidden');
+
                     // Reload video player
                     const player = document.getElementById('player');
                     player.src = data.video_url;
@@ -733,14 +798,9 @@ HTML_PAGE = """<!DOCTYPE html>
             const spinner = document.getElementById('btnSpinner');
 
             btn.disabled = false;
-            btnText.innerText = '🚀 Re-generate Synchronized Video';
+            btnText.innerText = '🚀 Generate Synchronized Annotation Video';
             spinner.classList.add('hidden');
         }
-
-        // Auto initialize sample previews on load
-        window.addEventListener('DOMContentLoaded', () => {
-            loadSampleFiles();
-        });
     </script>
 </body>
 </html>

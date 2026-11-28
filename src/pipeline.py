@@ -15,43 +15,59 @@ from src.renderer import AnnotationRenderer
 def extract_background_from_pptx(pptx_path: str, output_bg_path: str = "background_slide.png") -> str:
     """
     Extracts high-resolution background template and question from PPTX.
+    Supports both standard Physics Wallah slide structure and arbitrary presentations.
     """
     import zipfile
     print(f"[Pipeline] Extracting assets from {pptx_path}...")
     temp_dir = "/tmp/pptx_extracted"
     os.makedirs(temp_dir, exist_ok=True)
+    media_files = []
     with zipfile.ZipFile(pptx_path) as z:
-        for name in ["ppt/media/image1.png", "ppt/media/image2.png", "ppt/media/image3.jpg"]:
-            if name in z.namelist():
-                z.extract(name, temp_dir)
+        media_files = [n for n in z.namelist() if n.startswith("ppt/media/")]
+        for m in media_files:
+            z.extract(m, temp_dir)
 
-    # Composite 1920x1080 slide
-    bg = Image.open(f"{temp_dir}/ppt/media/image3.jpg").convert("RGBA")
-    wm = Image.open(f"{temp_dir}/ppt/media/image2.png").convert("RGBA")
-    q = Image.open(f"{temp_dir}/ppt/media/image1.png").convert("RGBA")
+    # 1. Physics Wallah QuestionPPT template format
+    if os.path.exists(f"{temp_dir}/ppt/media/image3.jpg") and os.path.exists(f"{temp_dir}/ppt/media/image1.png"):
+        bg = Image.open(f"{temp_dir}/ppt/media/image3.jpg").convert("RGBA")
+        scale_x = 1920.0 / 12192000.0
+        scale_y = 1080.0 / 6858000.0
 
-    # Precise XML-based coordinate scaling
-    scale_x = 1920.0 / 12192000.0
-    scale_y = 1080.0 / 6858000.0
+        if os.path.exists(f"{temp_dir}/ppt/media/image2.png"):
+            wm = Image.open(f"{temp_dir}/ppt/media/image2.png").convert("RGBA")
+            wm_w = int(4486145 * scale_x)
+            wm_h = int(4145320 * scale_y)
+            wm_x = int(3852927 * scale_x)
+            wm_y = int(1356340 * scale_y)
+            wm_resized = wm.resize((wm_w, wm_h), Image.Resampling.LANCZOS)
+            bg.paste(wm_resized, (wm_x, wm_y), wm_resized)
 
-    # Watermark placement
-    wm_w = int(4486145 * scale_x)
-    wm_h = int(4145320 * scale_y)
-    wm_x = int(3852927 * scale_x)
-    wm_y = int(1356340 * scale_y)
-    wm_resized = wm.resize((wm_w, wm_h), Image.Resampling.LANCZOS)
-    bg.paste(wm_resized, (wm_x, wm_y), wm_resized)
+        q = Image.open(f"{temp_dir}/ppt/media/image1.png").convert("RGBA")
+        q_w = int(8249330 * scale_x)
+        q_h = int(3095625 * scale_y)
+        q_x = int(300025 * scale_x)
+        q_y = int(333375 * scale_y)
+        q_resized = q.resize((q_w, q_h), Image.Resampling.LANCZOS)
+        bg.paste(q_resized, (q_x, q_y), q_resized)
 
-    # Question box placement
-    q_w = int(8249330 * scale_x)
-    q_h = int(3095625 * scale_y)
-    q_x = int(300025 * scale_x)
-    q_y = int(333375 * scale_y)
-    q_resized = q.resize((q_w, q_h), Image.Resampling.LANCZOS)
-    bg.paste(q_resized, (q_x, q_y), q_resized)
+        bg.convert("RGB").save(output_bg_path)
+        print(f"[Pipeline] Built canvas template: {output_bg_path}")
+        return output_bg_path
 
-    bg.save(output_bg_path)
-    print(f"[Pipeline] Built canvas template: {output_bg_path}")
+    # 2. Generic PPTX: find extracted media and composite onto clean 1080p canvas
+    extracted_imgs = [os.path.join(temp_dir, f) for f in media_files if f.lower().endswith(('.png', '.jpg', '.jpeg'))]
+    canvas = Image.new("RGB", (1920, 1080), (255, 255, 255))
+    if extracted_imgs:
+        extracted_imgs.sort(key=lambda p: os.path.getsize(p), reverse=True)
+        main_img = Image.open(extracted_imgs[0]).convert("RGB")
+        w, h = main_img.size
+        scale = min(1920.0 / w, 1080.0 / h)
+        nw, nh = int(w * scale), int(h * scale)
+        resized = main_img.resize((nw, nh), Image.Resampling.LANCZOS)
+        canvas.paste(resized, ((1920 - nw) // 2, (1080 - nh) // 2))
+
+    canvas.save(output_bg_path)
+    print(f"[Pipeline] Built generic PPTX canvas: {output_bg_path}")
     return output_bg_path
 
 
