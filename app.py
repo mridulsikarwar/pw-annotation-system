@@ -879,4 +879,8 @@ def start_server():
         print("\nShutting down web app server.")
 
 if __name__ == "__main__":
-    start_server()
+    if os.environ.get("SPACE_ID") and os.environ.get("SPACE_SDK") == "gradio":
+        import gradio_app
+        gradio_app.demo.launch(server_name="0.0.0.0", server_port=PORT)
+    else:
+        start_server()
