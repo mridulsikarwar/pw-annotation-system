@@ -74,6 +74,28 @@ def get_audio_duration(audio_path: str) -> float:
         return 70.85
 
 
+def ensure_1080p_canvas(bg_path: str) -> str:
+    """
+    Normalizes any custom image size/aspect-ratio to standard 1920x1080 Full HD canvas.
+    """
+    try:
+        img = Image.open(bg_path).convert("RGB")
+        if img.size == (1920, 1080):
+            return bg_path
+        canvas = Image.new("RGB", (1920, 1080), (255, 255, 255))
+        w, h = img.size
+        scale = min(1920.0 / w, 1080.0 / h)
+        new_w = int(w * scale)
+        new_h = int(h * scale)
+        resized = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        canvas.paste(resized, ((1920 - new_w) // 2, (1080 - new_h) // 2))
+        out_p = os.path.join(os.path.dirname(os.path.abspath(bg_path)), "normalized_bg_1080p.png")
+        canvas.save(out_p)
+        return out_p
+    except Exception:
+        return bg_path
+
+
 def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcript_path: str = None, fps: int = 30, progress_callback = None):
     """
     Main orchestration function.
@@ -92,7 +114,7 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
     if bg_path.endswith(".pptx"):
         bg_slide = extract_background_from_pptx(bg_path)
     else:
-        bg_slide = bg_path
+        bg_slide = ensure_1080p_canvas(bg_path)
 
     # 2. Transcription
     if progress_callback:

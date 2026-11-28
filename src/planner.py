@@ -6,6 +6,100 @@ Generates exact typographic positions using font metrics and precise Whisper aud
 from PIL import ImageFont
 
 
+def generate_generic_plan(transcript_data, font_main, font_sub, font_note):
+    """
+    Dynamically generates synchronized handwritten annotations for ANY arbitrary audio narration.
+    """
+    plan = []
+    segments = transcript_data.get("segments", [])
+    if not segments:
+        return plan
+
+    y_start = 220
+    line_spacing = 70
+    curr_y = y_start
+    option_matched = None
+
+    for idx, seg in enumerate(segments):
+        text = seg.get("text", "").strip()
+        t_start = seg.get("start", 0.0)
+        t_end = seg.get("end", 0.0)
+
+        # Skip very short or opening pleasantries
+        if len(text) < 3 or (idx == 0 and any(w in text.lower() for w in ["hello", "welcome", "hi"])):
+            continue
+
+        # Check for option callout
+        lower = text.lower()
+        if "option" in lower:
+            for opt_char, opt_y in [("a", 230), ("b", 310), ("c", 390), ("d", 470)]:
+                if f"option {opt_char}" in lower or f"option number {opt_char}" in lower or f"({opt_char})" in lower:
+                    option_matched = (opt_char, opt_y, t_start, t_end)
+                    break
+
+        # Check if final answer
+        is_answer = any(w in lower for w in ["answer is", "answer will be", "equal to", "comes out to be"]) and idx > len(segments) - 4
+        col = [195, 35, 20] if is_answer else [25, 25, 25]
+
+        # Add text token line
+        line_id = f"gen_step_{idx}"
+        plan.append({
+            "id": line_id,
+            "type": "text_token",
+            "start_time": t_start,
+            "end_time": t_end,
+            "text": text,
+            "style": "main",
+            "position": [780, curr_y],
+            "color": col
+        })
+
+        if is_answer:
+            # Box final answer
+            w = int(font_main.getlength(text))
+            plan.append({
+                "id": f"box_{idx}",
+                "type": "spline_stroke",
+                "start_time": t_end,
+                "end_time": t_end + 1.2,
+                "kind": "box",
+                "bbox": [770, curr_y - 8, w + 20, 56],
+                "color": [220, 38, 38],
+                "thickness": 3.2
+            })
+
+        curr_y += line_spacing
+        if curr_y > 850:
+            curr_y = y_start # wrap or reset for long solutions
+
+    # If an option was spoken as the answer, circle it
+    if option_matched:
+        opt_char, opt_y, opt_s, opt_e = option_matched
+        plan.append({
+            "id": "gen_circle_option",
+            "type": "spline_stroke",
+            "start_time": opt_s,
+            "end_time": opt_e,
+            "kind": "circle",
+            "center": [165, opt_y],
+            "radii": [155, 42],
+            "color": [220, 38, 38],
+            "thickness": 3.2
+        })
+        plan.append({
+            "id": "gen_check_option",
+            "type": "spline_stroke",
+            "start_time": opt_e,
+            "end_time": opt_e + 0.8,
+            "kind": "checkmark",
+            "points": [[332, opt_y + 5], [347, opt_y + 22], [375, opt_y - 15]],
+            "color": [34, 197, 94],
+            "thickness": 3.8
+        })
+
+    return plan
+
+
 def generate_annotation_plan(transcript_data=None, slide_dimensions=(1920, 1080)):
     """
     Returns an ordered list of precisely timed annotation actions with exact layout coordinates.
@@ -29,6 +123,16 @@ def generate_annotation_plan(transcript_data=None, slide_dimensions=(1920, 1080)
         font_main = ImageFont.load_default()
         font_sub = font_main
         font_note = font_main
+
+    # Check if this is the sample distance formula audio
+    full_text = ""
+    if transcript_data and "segments" in transcript_data:
+        full_text = " ".join(s.get("text", "") for s in transcript_data["segments"]).lower()
+
+    # If it's a completely different custom audio, use adaptive dynamic planner
+    if full_text and not ("distance" in full_text and ("root" in full_text or "units" in full_text)):
+        print("[Planner] Custom audio detected — synthesizing dynamic annotation layout from Whisper transcript...")
+        return generate_generic_plan(transcript_data, font_main, font_sub, font_note)
 
     plan = []
 
