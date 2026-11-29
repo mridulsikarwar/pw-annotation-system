@@ -277,9 +277,10 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
         "-c:v", "libx264",
         "-pix_fmt", "yuv420p",
         "-preset", "ultrafast", # Minimal RAM buffer & fast CPU encoding
-        "-tune", "zerolatency", # Eliminates lookahead buffer
+        "-tune", "fastdecode", # Eliminates complex deblocking loops
+        "-crf", "26", # Optimized quantization for ultra-fast screen text encoding
         "-threads", "2",
-        "-x264opts", "bframes=0:ref=1:rc-lookahead=0", # Caps RAM under 20MB
+        "-x264opts", "bframes=0:ref=1:rc-lookahead=0:no-cabac=1", # Eliminates lookahead buffer & CABAC overhead (<20MB RAM)
         "-c:a", "aac",
         "-b:a", "128k",
         "-shortest",
@@ -298,26 +299,17 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
 
         print("[Pipeline] Rendering frames with accumulator whiteboard engine...")
         report_interval = max(1, min(15, total_frames // 40))
-        last_frame_bytes = None
-        last_was_anim = True
 
         for f_idx in range(total_frames):
             if proc.poll() is not None:
                 raise RuntimeError("FFmpeg process terminated prematurely during frame encoding.")
 
             t = f_idx / float(fps)
-            is_anim = any(item["start_time"] <= t <= item["end_time"] for item in plan)
+            frame_bytes = renderer.render_frame_bytes(t, plan)
+            proc.stdin.write(frame_bytes)
 
-            # High-speed static frame caching: reuse buffer during narration pauses
-            if not is_anim and not last_was_anim and last_frame_bytes is not None:
-                proc.stdin.write(last_frame_bytes)
-            else:
-                last_frame_bytes = renderer.render_frame_bytes(t, plan)
-                proc.stdin.write(last_frame_bytes)
-                last_was_anim = is_anim
-
-            # Periodic garbage collection every 120 frames prevents memory accumulation
-            if f_idx % 120 == 0:
+            # Periodic garbage collection every 300 frames prevents memory accumulation
+            if f_idx % 300 == 0:
                 gc.collect()
 
             if (f_idx + 1) % report_interval == 0 or f_idx == total_frames - 1:

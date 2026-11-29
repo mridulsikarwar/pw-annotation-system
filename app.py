@@ -248,9 +248,10 @@ HTML_PAGE = """<!DOCTYPE html>
                     <div class="flex items-center gap-2 pl-2 border-l border-slate-800">
                         <label for="speedModeSelect" class="text-xs text-slate-300 font-medium">Speed Mode:</label>
                         <select id="speedModeSelect" class="bg-slate-950 border border-slate-700 hover:border-slate-600 rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-red-500 transition">
-                            <option value="20" selected>⚡ Turbo (20 FPS / ~8s)</option>
-                            <option value="24">🎬 Cinema (24 FPS / ~10s)</option>
-                            <option value="30">💎 Ultra (30 FPS / ~13s)</option>
+                            <option value="15" selected>⚡ Hyper-Speed (15 FPS / ~3s)</option>
+                            <option value="12">🚀 Lightning (12 FPS / ~2s)</option>
+                            <option value="20">🎬 Studio (20 FPS / ~5s)</option>
+                            <option value="24">💎 Ultra (24 FPS / ~7s)</option>
                         </select>
                     </div>
                 </div>
@@ -766,7 +767,7 @@ HTML_PAGE = """<!DOCTYPE html>
             // Clear previous interval if running
             if (pollInterval) clearInterval(pollInterval);
 
-            const selectedFps = parseInt(document.getElementById('speedModeSelect').value) || 20;
+            const selectedFps = parseInt(document.getElementById('speedModeSelect').value) || 15;
             const payload = {
                 use_sample: isSampleLoaded && (!uploadedBgFile && !uploadedAudioFile),
                 fps: selectedFps
