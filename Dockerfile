@@ -19,6 +19,9 @@ RUN pip install --no-cache-dir torch --extra-index-url https://download.pytorch.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Pre-download Whisper tiny model during Docker build so it is permanently cached in the image
+RUN python3 -c "import whisper; whisper.load_model('tiny')"
+
 # Copy project files
 COPY . .
 

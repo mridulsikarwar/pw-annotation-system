@@ -9,27 +9,27 @@ from PIL import ImageFont
 def generate_generic_plan(transcript_data, font_main, font_sub, font_note):
     """
     Dynamically generates synchronized handwritten annotations for ANY arbitrary audio narration.
+    Includes intelligent text-wrapping, step progression, answer boxes, and option callouts.
     """
     plan = []
     segments = transcript_data.get("segments", [])
     if not segments:
         return plan
 
-    y_start = 220
-    line_spacing = 70
+    y_start = 180
+    line_spacing = 64
     curr_y = y_start
     option_matched = None
+    step_num = 1
 
     for idx, seg in enumerate(segments):
         text = seg.get("text", "").strip()
-        t_start = seg.get("start", 0.0)
-        t_end = seg.get("end", 0.0)
+        t_start = float(seg.get("start", 0.0))
+        t_end = float(seg.get("end", 0.0))
 
-        # Skip very short or opening pleasantries
-        if len(text) < 3 or (idx == 0 and any(w in text.lower() for w in ["hello", "welcome", "hi"])):
+        if len(text) < 2:
             continue
 
-        # Check for option callout
         lower = text.lower()
         if "option" in lower:
             for opt_char, opt_y in [("a", 230), ("b", 310), ("c", 390), ("d", 470)]:
@@ -37,42 +37,61 @@ def generate_generic_plan(transcript_data, font_main, font_sub, font_note):
                     option_matched = (opt_char, opt_y, t_start, t_end)
                     break
 
-        # Check if final answer
-        is_answer = any(w in lower for w in ["answer is", "answer will be", "equal to", "comes out to be"]) and idx > len(segments) - 4
+        is_answer = any(w in lower for w in ["answer is", "answer will be", "equal to", "comes out to be", "final answer", "units"]) and idx >= max(0, len(segments) - 4)
         col = [195, 35, 20] if is_answer else [25, 25, 25]
 
-        # Add text token line
-        line_id = f"gen_step_{idx}"
-        plan.append({
-            "id": line_id,
-            "type": "text_token",
-            "start_time": t_start,
-            "end_time": t_end,
-            "text": text,
-            "style": "main",
-            "position": [780, curr_y],
-            "color": col
-        })
+        # Break text into max 36-char lines so it fits gracefully on whiteboard canvas
+        words = text.split()
+        lines = []
+        curr_l = ""
+        for w in words:
+            if len(curr_l + " " + w) > 36:
+                lines.append(curr_l)
+                curr_l = w
+            else:
+                curr_l = (curr_l + " " + w).strip()
+        if curr_l:
+            lines.append(curr_l)
 
-        if is_answer:
-            # Box final answer
-            w = int(font_main.getlength(text))
+        seg_dur = max(0.6, t_end - t_start)
+        chunk_dur = seg_dur / float(len(lines))
+
+        for l_idx, line_str in enumerate(lines):
+            l_start = t_start + l_idx * chunk_dur
+            l_end = l_start + chunk_dur
+
+            prefix = f"• " if (l_idx == 0 and not is_answer) else ("  " if not is_answer else "")
+            display_text = prefix + line_str
+
             plan.append({
-                "id": f"box_{idx}",
-                "type": "spline_stroke",
-                "start_time": t_end,
-                "end_time": t_end + 1.2,
-                "kind": "box",
-                "bbox": [770, curr_y - 8, w + 20, 56],
-                "color": [220, 38, 38],
-                "thickness": 3.2
+                "id": f"gen_step_{idx}_{l_idx}",
+                "type": "text_token",
+                "start_time": l_start,
+                "end_time": l_end,
+                "text": display_text,
+                "style": "main",
+                "position": [780, curr_y],
+                "color": col
             })
 
-        curr_y += line_spacing
-        if curr_y > 850:
-            curr_y = y_start # wrap or reset for long solutions
+            if is_answer and l_idx == len(lines) - 1:
+                # Box final answer
+                box_w = min(800, max(260, len(display_text) * 18))
+                plan.append({
+                    "id": f"box_{idx}",
+                    "type": "spline_stroke",
+                    "start_time": l_end,
+                    "end_time": l_end + 1.2,
+                    "kind": "box",
+                    "bbox": [770, curr_y - 8, box_w, 56],
+                    "color": [220, 38, 38],
+                    "thickness": 3.2
+                })
 
-    # If an option was spoken as the answer, circle it
+            curr_y += line_spacing
+            if curr_y > 920:
+                curr_y = y_start # Wrap to top if full
+
     if option_matched:
         opt_char, opt_y, opt_s, opt_e = option_matched
         plan.append({

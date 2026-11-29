@@ -5,3 +5,7 @@ __pycache__/
 uploads/*
 !uploads/.gitkeep
 sample_video.mp4
+solution_*.mp4
+test_*.mp4
+test_*.png
+custom_slide_canvas.png

@@ -9,7 +9,9 @@ And automatically generating an animated handwritten annotation layer synced to 
 import os
 import sys
 import json
+import time
 import base64
+import shutil
 import threading
 import mimetypes
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -57,6 +59,7 @@ def background_generation_worker(bg_path, audio_path, output_video, transcript_p
             pipeline_state["status"] = "processing"
             pipeline_state["progress"] = 5
             pipeline_state["message"] = "Initializing annotation engine..."
+            pipeline_state["current_step"] = 1
 
         run_pipeline(
             bg_path=bg_path,
@@ -67,18 +70,26 @@ def background_generation_worker(bg_path, audio_path, output_video, transcript_p
             progress_callback=progress_callback
         )
 
+        # Also copy to static final_annotated_solution.mp4 for default links
+        default_vid = os.path.join(BASE_DIR, "final_annotated_solution.mp4")
+        try:
+            shutil.copyfile(output_video, default_vid)
+        except Exception:
+            pass
+
         with state_lock:
             pipeline_state["status"] = "completed"
             pipeline_state["progress"] = 100
             pipeline_state["message"] = "Video generation complete!"
             pipeline_state["video_url"] = f"/{os.path.basename(output_video)}?t={int(os.path.getmtime(output_video))}"
             pipeline_state["video_ready"] = True
+            pipeline_state["current_step"] = 5
     except Exception as e:
         import traceback
         traceback.print_exc()
         with state_lock:
             pipeline_state["status"] = "error"
-            pipeline_state["message"] = f"Error during generation: {str(e)}"
+            pipeline_state["message"] = f"Generation notice: {str(e)}"
 
 
 HTML_PAGE = """<!DOCTYPE html>
@@ -223,7 +234,7 @@ HTML_PAGE = """<!DOCTYPE html>
                         </div>
                     </div>
                     <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500">
-                        <span>Acoustic Sync: OpenAI Whisper forced alignment</span>
+                        <span>Acoustic Sync: OpenAI Whisper speech alignment</span>
                         <span id="audioActionHint" class="text-slate-400">Ready for upload</span>
                     </div>
                 </div>
@@ -317,7 +328,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 <div class="mt-4 pt-4 border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-slate-400">
                     <div>
                         <span class="block text-slate-500 text-[10px] uppercase">Duration</span>
-                        <strong class="text-white">01:10 (70.81s)</strong>
+                        <strong class="text-white">Full Length Synced</strong>
                     </div>
                     <div>
                         <span class="block text-slate-500 text-[10px] uppercase">Canvas Dimensions</span>
@@ -329,7 +340,7 @@ HTML_PAGE = """<!DOCTYPE html>
                     </div>
                     <div>
                         <span class="block text-slate-500 text-[10px] uppercase">Handwriting Engine</span>
-                        <strong class="text-emerald-400">Dynamic Splines + Noteworthy</strong>
+                        <strong class="text-emerald-400">Dynamic Splines + Stylus</strong>
                     </div>
                 </div>
             </div>
@@ -641,18 +652,22 @@ HTML_PAGE = """<!DOCTYPE html>
         }
 
         function handleBgFileSelect(event) {
-            const file = event.target.files[0];
+            const file = event.target.files ? event.target.files[0] : event;
             if (!file) return;
+            processBgFile(file);
+        }
+
+        function processBgFile(file) {
             uploadedBgFile = file;
             isSampleLoaded = false;
 
             document.getElementById('bgPlaceholder').classList.add('hidden');
             document.getElementById('bgPreviewContainer').classList.remove('hidden');
             document.getElementById('bgFilename').innerText = `${file.name} (${(file.size/1024).toFixed(1)} KB)`;
-            document.getElementById('bgStatusBadge').innerText = '✅ Custom Slide Loaded';
+            document.getElementById('bgStatusBadge').innerText = '✅ Slide Ready';
             document.getElementById('bgStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-medium';
 
-            if (file.type.startsWith('image/')) {
+            if (file.type && file.type.startsWith('image/')) {
                 const reader = new FileReader();
                 reader.onload = (e) => {
                     document.getElementById('bgPreviewImg').src = e.target.result;
@@ -664,15 +679,19 @@ HTML_PAGE = """<!DOCTYPE html>
         }
 
         function handleAudioFileSelect(event) {
-            const file = event.target.files[0];
+            const file = event.target.files ? event.target.files[0] : event;
             if (!file) return;
+            processAudioFile(file);
+        }
+
+        function processAudioFile(file) {
             uploadedAudioFile = file;
             isSampleLoaded = false;
 
             document.getElementById('audioPlaceholder').classList.add('hidden');
             document.getElementById('audioPreviewContainer').classList.remove('hidden');
             document.getElementById('audioFilename').innerText = `${file.name} (${(file.size/1024).toFixed(1)} KB)`;
-            document.getElementById('audioStatusBadge').innerText = '✅ Custom Audio Loaded';
+            document.getElementById('audioStatusBadge').innerText = '✅ Audio Ready';
             document.getElementById('audioStatusBadge').className = 'text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
 
             const reader = new FileReader();
@@ -682,8 +701,33 @@ HTML_PAGE = """<!DOCTYPE html>
             reader.readAsDataURL(file);
         }
 
-        function previewDemoSlide() {
-            window.open('/background_slide.png', '_blank');
+        function setupDropzone(dzId, inputId, handleFn) {
+            const dz = document.getElementById(dzId);
+            if (!dz) return;
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dz.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dz.classList.add('border-red-500', 'bg-red-500/10');
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dz.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dz.classList.remove('border-red-500', 'bg-red-500/10');
+                }, false);
+            });
+
+            dz.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files && files.length > 0) {
+                    handleFn(files[0]);
+                }
+            }, false);
         }
 
         async function startGeneration() {
@@ -702,9 +746,18 @@ HTML_PAGE = """<!DOCTYPE html>
             const progressCard = document.getElementById('progressCard');
 
             btn.disabled = true;
-            btnText.innerText = 'Initializing Pipeline...';
+            btnText.innerText = 'Uploading & Initializing...';
             spinner.classList.remove('hidden');
+
+            // Show progress UI immediately
             progressCard.classList.remove('hidden');
+            document.getElementById('progressBar').style.width = '5%';
+            document.getElementById('progressPctText').innerText = '5%';
+            document.getElementById('progressStepTitle').innerText = 'Starting Pipeline...';
+            document.getElementById('progressSubText').innerText = 'Reading input files and initializing engine...';
+
+            // Clear previous interval if running
+            if (pollInterval) clearInterval(pollInterval);
 
             const payload = {
                 use_sample: isSampleLoaded && (!uploadedBgFile && !uploadedAudioFile),
@@ -713,13 +766,17 @@ HTML_PAGE = """<!DOCTYPE html>
 
             // Read custom files if present
             if (uploadedBgFile) {
+                btnText.innerText = 'Reading slide file...';
                 payload.bg_name = uploadedBgFile.name;
                 payload.bg_data = await readFileAsBase64(uploadedBgFile);
             }
             if (uploadedAudioFile) {
+                btnText.innerText = 'Reading audio narration...';
                 payload.audio_name = uploadedAudioFile.name;
                 payload.audio_data = await readFileAsBase64(uploadedAudioFile);
             }
+
+            btnText.innerText = 'Processing video generation...';
 
             try {
                 const resp = await fetch('/api/generate', {
@@ -730,8 +787,8 @@ HTML_PAGE = """<!DOCTYPE html>
                 const res = await resp.json();
                 console.log('Generation triggered:', res);
 
-                // Start polling
-                pollInterval = setInterval(checkStatus, 500);
+                // Start polling status
+                pollInterval = setInterval(checkStatus, 600);
             } catch (err) {
                 alert('Failed to trigger generation: ' + err);
                 resetButton();
@@ -749,7 +806,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
         async function checkStatus() {
             try {
-                const resp = await fetch('/api/status');
+                const resp = await fetch('/api/status?r=' + Date.now());
                 const data = await resp.json();
 
                 const progressBar = document.getElementById('progressBar');
@@ -775,6 +832,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
                 if (data.status === 'completed') {
                     clearInterval(pollInterval);
+                    pollInterval = null;
                     resetButton();
                     progressStepTitle.innerText = 'Generation Complete!';
 
@@ -783,11 +841,11 @@ HTML_PAGE = """<!DOCTYPE html>
                     document.getElementById('studioSection').classList.remove('hidden');
                     document.getElementById('snapshotGallery').classList.remove('hidden');
 
-                    // Reload video player
+                    // Reload video player with fresh url
                     const player = document.getElementById('player');
                     player.src = data.video_url;
                     player.load();
-                    player.play();
+                    player.play().catch(e => console.log('Autoplay deferred:', e));
 
                     const btnDownload = document.getElementById('btnDownload');
                     btnDownload.href = data.video_url;
@@ -795,8 +853,11 @@ HTML_PAGE = """<!DOCTYPE html>
                     document.getElementById('systemStatusBadge').innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 mr-2"></span> Video Ready';
                 } else if (data.status === 'error') {
                     clearInterval(pollInterval);
+                    pollInterval = null;
                     resetButton();
-                    alert('Generation Error: ' + data.message);
+                    progressStepTitle.innerText = 'Generation Notice';
+                    progressSubText.innerText = data.message;
+                    alert('Generation Notice: ' + data.message);
                 }
             } catch (e) {
                 console.error('Status check error:', e);
@@ -812,6 +873,11 @@ HTML_PAGE = """<!DOCTYPE html>
             btnText.innerText = '🚀 Generate Synchronized Annotation Video';
             spinner.classList.add('hidden');
         }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            setupDropzone('dropzoneBg', 'fileInputBg', processBgFile);
+            setupDropzone('dropzoneAudio', 'fileInputAudio', processAudioFile);
+        });
     </script>
 </body>
 </html>
@@ -879,6 +945,7 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
                 data = json.dumps(pipeline_state)
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
             self.end_headers()
             self.wfile.write(data.encode("utf-8"))
             return
@@ -907,27 +974,38 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
             use_sample = data.get("use_sample", True)
             fps = int(data.get("fps", 30))
 
+            # Synchronously reset state immediately before returning
+            with state_lock:
+                pipeline_state["status"] = "processing"
+                pipeline_state["progress"] = 5
+                pipeline_state["message"] = "Initializing annotation engine..."
+                pipeline_state["video_ready"] = False
+                pipeline_state["current_step"] = 1
+
+            run_id = int(time.time())
             bg_path = os.path.join(BASE_DIR, "background_slide.png")
             audio_path = os.path.join(BASE_DIR, "Audio.mpeg")
             transcript_path = os.path.join(BASE_DIR, "whisper_transcript.json")
-            output_video = os.path.join(BASE_DIR, "final_annotated_solution.mp4")
+            output_video = os.path.join(BASE_DIR, f"solution_{run_id}.mp4")
 
             # Check if custom files were uploaded
             if not use_sample:
                 if "bg_data" in data and "bg_name" in data:
                     bg_bytes = base64.b64decode(data["bg_data"])
-                    custom_bg = os.path.join(UPLOAD_DIR, data["bg_name"])
+                    safe_bg_name = f"bg_{run_id}_{os.path.basename(data['bg_name'])}"
+                    custom_bg = os.path.join(UPLOAD_DIR, safe_bg_name)
                     with open(custom_bg, "wb") as f:
                         f.write(bg_bytes)
                     bg_path = custom_bg
 
                 if "audio_data" in data and "audio_name" in data:
                     audio_bytes = base64.b64decode(data["audio_data"])
-                    custom_audio = os.path.join(UPLOAD_DIR, data["audio_name"])
+                    safe_audio_name = f"audio_{run_id}_{os.path.basename(data['audio_name'])}"
+                    custom_audio = os.path.join(UPLOAD_DIR, safe_audio_name)
                     with open(custom_audio, "wb") as f:
                         f.write(audio_bytes)
                     audio_path = custom_audio
-                    transcript_path = None # Will run Whisper on custom audio
+                    transcript_path = None # Will run Whisper / speech alignment on custom audio
 
             # Launch generation in background thread
             t = threading.Thread(
