@@ -997,6 +997,7 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
                     with open(custom_bg, "wb") as f:
                         f.write(bg_bytes)
                     bg_path = custom_bg
+                    del bg_bytes
 
                 if "audio_data" in data and "audio_name" in data:
                     audio_bytes = base64.b64decode(data["audio_data"])
@@ -1005,7 +1006,13 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
                     with open(custom_audio, "wb") as f:
                         f.write(audio_bytes)
                     audio_path = custom_audio
-                    transcript_path = None # Will run Whisper / speech alignment on custom audio
+                    transcript_path = None # Will run speech alignment on custom audio
+                    del audio_bytes
+
+            del body
+            del data
+            import gc
+            gc.collect()
 
             # Launch generation in background thread
             t = threading.Thread(

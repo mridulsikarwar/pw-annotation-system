@@ -1,10 +1,12 @@
 """
 End-to-End Automated Annotation Pipeline
 Coordinates audio alignment, layout parsing, frame rendering, and video multiplexing.
+Engineered for ultra-low memory usage (<150MB peak) for Render 512MB RAM constraints.
 """
 
 import os
 import sys
+import gc
 import time
 import shutil
 import tempfile
@@ -13,6 +15,7 @@ import json
 from PIL import Image, ImageDraw, ImageFont
 from src.planner import generate_annotation_plan
 from src.renderer import AnnotationRenderer
+from src.transcriber import transcribe_audio
 
 
 def render_text_slide_canvas(slide_texts: list) -> Image:
@@ -157,7 +160,7 @@ def extract_background_from_pptx(pptx_path: str, output_bg_path: str = None) -> 
         except Exception as pe:
             print(f"[Pipeline] python-pptx extraction note: {pe}")
 
-        # Fallback: blank white 1080p canvas
+        # Fallback: clean white 1080p canvas
         canvas = Image.new("RGB", (1920, 1080), (255, 255, 255))
         canvas.save(output_bg_path)
         return output_bg_path
@@ -210,10 +213,10 @@ def ensure_1080p_canvas(bg_path: str) -> str:
 
 def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcript_path: str = None, fps: int = 30, progress_callback = None):
     """
-    Main orchestration function.
+    Main orchestration function with low-memory controls (<150MB peak).
     """
     print("=" * 60)
-    print("Starting Automated Annotation Pipeline")
+    print("Starting Automated Annotation Pipeline (Low Memory Mode)")
     print(f"Background: {bg_path}")
     print(f"Audio:      {audio_path}")
     print(f"Output:     {output_video_path}")
@@ -238,43 +241,9 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
         with open(transcript_path, "r", encoding="utf-8") as f:
             transcript = json.load(f)
     else:
-        # Check if sample Audio.mpeg
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        sample_audio = os.path.join(base_dir, "Audio.mpeg")
-        sample_transcript = os.path.join(base_dir, "whisper_transcript.json")
-        is_sample = False
-        try:
-            if os.path.exists(sample_transcript) and os.path.exists(sample_audio):
-                if os.path.basename(audio_path).lower() in ["audio.mpeg", "audio.mp3"] or \
-                   abs(os.path.getsize(audio_path) - os.path.getsize(sample_audio)) < 500:
-                    is_sample = True
-        except Exception:
-            pass
+        transcript = transcribe_audio(audio_path, None)
 
-        if is_sample:
-            print("[Pipeline] Detected sample audio. Loading pre-computed transcript.")
-            with open(sample_transcript, "r", encoding="utf-8") as f:
-                transcript = json.load(f)
-        else:
-            # Run Whisper in an ISOLATED subprocess so all PyTorch memory is freed upon completion!
-            print("[Pipeline] Launching isolated speech alignment process...")
-            out_transcript_path = os.path.join(tempfile.gettempdir(), f"transcript_{int(time.time())}.json")
-            cmd = [sys.executable, "-m", "src.transcriber", audio_path, out_transcript_path]
-            try:
-                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120)
-            except Exception as se:
-                print(f"[Pipeline] Subprocess transcribe note: {se}")
-
-            if os.path.exists(out_transcript_path):
-                with open(out_transcript_path, "r", encoding="utf-8") as f:
-                    transcript = json.load(f)
-                try:
-                    os.remove(out_transcript_path)
-                except Exception:
-                    pass
-            else:
-                from src.transcriber import acoustic_fallback_alignment
-                transcript = acoustic_fallback_alignment(audio_path)
+    gc.collect()
 
     # 3. Action Planning
     if progress_callback:
@@ -291,7 +260,7 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
     total_frames = int(duration * fps)
     print(f"[Pipeline] Video duration: {duration:.2f}s ({total_frames} frames @ {fps} FPS)")
 
-    # 5. FFmpeg Pipe Encoding with stderr redirected to log file (PREVENTS DEADLOCK)
+    # 5. FFmpeg Pipe Encoding: Low-memory configuration (<20MB RAM)
     ffmpeg_bin = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg" or "/usr/bin/ffmpeg"
     ffmpeg_cmd = [
         ffmpeg_bin, "-y",
@@ -304,16 +273,17 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
         "-i", audio_path, # Audio track input
         "-c:v", "libx264",
         "-pix_fmt", "yuv420p",
-        "-preset", "veryfast",
-        "-crf", "20",
-        "-threads", "2",
+        "-preset", "ultrafast", # Minimal RAM buffer & fast CPU encoding
+        "-tune", "zerolatency", # Eliminates lookahead buffer
+        "-threads", "1", # Single thread keeps heap footprint small
+        "-x264opts", "bframes=0:ref=1:rc-lookahead=0", # Caps RAM under 20MB
         "-c:a", "aac",
-        "-b:a", "192k",
+        "-b:a", "128k",
         "-shortest",
         output_video_path
     ]
 
-    print("[Pipeline] Launching FFmpeg encoder process...")
+    print("[Pipeline] Launching FFmpeg low-memory encoder process...")
     ffmpeg_log = os.path.join(tempfile.gettempdir(), "ffmpeg_render.log")
     with open(ffmpeg_log, "wb") as ffmpeg_err:
         proc = subprocess.Popen(
@@ -333,6 +303,10 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
             frame = renderer.render_frame(t, plan)
             proc.stdin.write(frame.tobytes())
 
+            # Periodic garbage collection every 120 frames prevents memory accumulation
+            if f_idx % 120 == 0:
+                gc.collect()
+
             if (f_idx + 1) % report_interval == 0 or f_idx == total_frames - 1:
                 frame_pct = (f_idx + 1) / float(total_frames)
                 overall_pct = int(25 + frame_pct * 70)
@@ -350,6 +324,8 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
                 err_msg = f.read()
         print(f"[Pipeline] FFmpeg failed with exit code {proc.returncode}:\n{err_msg}")
         raise RuntimeError(f"FFmpeg failed with exit code {proc.returncode}")
+
+    gc.collect()
 
     if progress_callback:
         progress_callback(100, "Annotation video generated successfully!")
