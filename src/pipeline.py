@@ -267,7 +267,7 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
         "-f", "rawvideo",
         "-vcodec", "rawvideo",
         "-s", f"{renderer.width}x{renderer.height}",
-        "-pix_fmt", "bgr24",
+        "-pix_fmt", "rgb24", # Direct RGB bytes from PIL (zero OpenCV conversion)
         "-r", str(fps),
         "-i", "-", # Stdin input
         "-i", audio_path, # Audio track input
@@ -275,7 +275,7 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
         "-pix_fmt", "yuv420p",
         "-preset", "ultrafast", # Minimal RAM buffer & fast CPU encoding
         "-tune", "zerolatency", # Eliminates lookahead buffer
-        "-threads", "1", # Single thread keeps heap footprint small
+        "-threads", "2",
         "-x264opts", "bframes=0:ref=1:rc-lookahead=0", # Caps RAM under 20MB
         "-c:a", "aac",
         "-b:a", "128k",
@@ -293,7 +293,7 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
             stderr=ffmpeg_err
         )
 
-        print("[Pipeline] Rendering frames in progress with high-speed pause caching...")
+        print("[Pipeline] Rendering frames with accumulator whiteboard engine...")
         report_interval = max(1, total_frames // 25)
         last_frame_bytes = None
         last_was_anim = True
@@ -309,8 +309,7 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
             if not is_anim and not last_was_anim and last_frame_bytes is not None:
                 proc.stdin.write(last_frame_bytes)
             else:
-                frame = renderer.render_frame(t, plan)
-                last_frame_bytes = frame.tobytes()
+                last_frame_bytes = renderer.render_frame_bytes(t, plan)
                 proc.stdin.write(last_frame_bytes)
                 last_was_anim = is_anim
 
