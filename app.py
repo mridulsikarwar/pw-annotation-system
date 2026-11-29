@@ -45,9 +45,9 @@ def progress_callback(pct, msg):
             pipeline_state["current_step"] = 1
         elif pct < 25:
             pipeline_state["current_step"] = 2
-        elif pct < 35:
+        elif pct < 30:
             pipeline_state["current_step"] = 3
-        elif pct < 95:
+        elif pct < 96:
             pipeline_state["current_step"] = 4
         else:
             pipeline_state["current_step"] = 5
@@ -825,6 +825,17 @@ HTML_PAGE = """<!DOCTYPE html>
                 progressBar.style.width = data.progress + '%';
                 progressPctText.innerText = data.progress + '%';
                 progressSubText.innerText = data.message;
+
+                const stepTitles = {
+                    1: 'Step 1/5: Parsing Question Slide Template...',
+                    2: 'Step 2/5: Speech Acoustic Alignment...',
+                    3: 'Step 3/5: Typographic Spline Planning...',
+                    4: 'Step 4/5: Rendering Pen Strokes & Stylus...',
+                    5: 'Step 5/5: Multiplexing Video & Audio...'
+                };
+                if (data.current_step && stepTitles[data.current_step] && data.status !== 'completed') {
+                    progressStepTitle.innerText = stepTitles[data.current_step];
+                }
 
                 // Update step badges
                 for (let i = 1; i <= 5; i++) {

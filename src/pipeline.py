@@ -260,6 +260,9 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
     total_frames = int(duration * fps)
     print(f"[Pipeline] Video duration: {duration:.2f}s ({total_frames} frames @ {fps} FPS)")
 
+    if progress_callback:
+        progress_callback(30, f"Spline planning complete! Rendering {total_frames} frames ({fps} FPS)...")
+
     # 5. FFmpeg Pipe Encoding: Low-memory configuration (<20MB RAM)
     ffmpeg_bin = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg" or "/usr/bin/ffmpeg"
     ffmpeg_cmd = [
@@ -294,7 +297,7 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
         )
 
         print("[Pipeline] Rendering frames with accumulator whiteboard engine...")
-        report_interval = max(1, total_frames // 25)
+        report_interval = max(1, min(15, total_frames // 40))
         last_frame_bytes = None
         last_was_anim = True
 
@@ -319,10 +322,13 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
 
             if (f_idx + 1) % report_interval == 0 or f_idx == total_frames - 1:
                 frame_pct = (f_idx + 1) / float(total_frames)
-                overall_pct = int(25 + frame_pct * 70)
+                overall_pct = int(30 + frame_pct * 65)
                 msg = f"Rendering handwriting frame {f_idx + 1}/{total_frames} ({int(frame_pct*100)}%, t={t:.1f}s)"
                 if progress_callback:
                     progress_callback(overall_pct, msg)
+
+        if progress_callback:
+            progress_callback(96, "Multiplexing video and audio streams...")
 
         proc.stdin.close()
         proc.wait()
