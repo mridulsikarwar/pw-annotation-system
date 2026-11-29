@@ -242,10 +242,17 @@ HTML_PAGE = """<!DOCTYPE html>
 
             <!-- Action Bar -->
             <div class="mt-6 pt-5 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div class="flex items-center space-x-3 text-xs text-slate-400">
+                <div class="flex flex-wrap items-center gap-4 text-xs text-slate-400">
                     <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-blue-400"></span> 1080p Full HD</span>
                     <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-400"></span> Teacher Stylus Glow</span>
-                    <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Word-for-Word Sync</span>
+                    <div class="flex items-center gap-2 pl-2 border-l border-slate-800">
+                        <label for="speedModeSelect" class="text-xs text-slate-300 font-medium">Speed Mode:</label>
+                        <select id="speedModeSelect" class="bg-slate-950 border border-slate-700 hover:border-slate-600 rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-red-500 transition">
+                            <option value="20" selected>⚡ Turbo (20 FPS / ~8s)</option>
+                            <option value="24">🎬 Cinema (24 FPS / ~10s)</option>
+                            <option value="30">💎 Ultra (30 FPS / ~13s)</option>
+                        </select>
+                    </div>
                 </div>
                 <button id="btnGenerate" onclick="startGeneration()" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-semibold text-sm shadow-xl shadow-red-600/30 transition flex items-center justify-center gap-2 cursor-pointer">
                     <svg class="w-4 h-4 animate-spin hidden" id="btnSpinner" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
@@ -759,9 +766,10 @@ HTML_PAGE = """<!DOCTYPE html>
             // Clear previous interval if running
             if (pollInterval) clearInterval(pollInterval);
 
+            const selectedFps = parseInt(document.getElementById('speedModeSelect').value) || 20;
             const payload = {
                 use_sample: isSampleLoaded && (!uploadedBgFile && !uploadedAudioFile),
-                fps: 30
+                fps: selectedFps
             };
 
             // Read custom files if present

@@ -293,15 +293,26 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
             stderr=ffmpeg_err
         )
 
-        print("[Pipeline] Rendering frames in progress...")
+        print("[Pipeline] Rendering frames in progress with high-speed pause caching...")
         report_interval = max(1, total_frames // 25)
+        last_frame_bytes = None
+        last_was_anim = True
+
         for f_idx in range(total_frames):
             if proc.poll() is not None:
                 raise RuntimeError("FFmpeg process terminated prematurely during frame encoding.")
 
             t = f_idx / float(fps)
-            frame = renderer.render_frame(t, plan)
-            proc.stdin.write(frame.tobytes())
+            is_anim = any(item["start_time"] <= t <= item["end_time"] for item in plan)
+
+            # High-speed static frame caching: reuse buffer during narration pauses
+            if not is_anim and not last_was_anim and last_frame_bytes is not None:
+                proc.stdin.write(last_frame_bytes)
+            else:
+                frame = renderer.render_frame(t, plan)
+                last_frame_bytes = frame.tobytes()
+                proc.stdin.write(last_frame_bytes)
+                last_was_anim = is_anim
 
             # Periodic garbage collection every 120 frames prevents memory accumulation
             if f_idx % 120 == 0:
