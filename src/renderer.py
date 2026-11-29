@@ -172,9 +172,7 @@ class AnnotationRenderer:
 
                 if p < 1.0:
                     # Place stylus tip at the active writing boundary
-                    dummy = Image.new('RGB', (10, 10))
-                    d = ImageDraw.Draw(dummy)
-                    w_curr = int(d.textlength(sub_text, font=font))
+                    w_curr = int(font.getlength(sub_text)) if hasattr(font, "getlength") else len(sub_text) * 16
                     active_stylus = (x + w_curr + 2, y + 20, (30, 30, 210))
 
             # 2. Vector Shapes & Radical Strokes
