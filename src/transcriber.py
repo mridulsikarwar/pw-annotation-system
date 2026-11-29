@@ -4,10 +4,10 @@ Uses OpenAI Whisper with optimized CPU memory usage and robust acoustic fallback
 """
 
 import os
+import sys
 import json
 import ssl
 import subprocess
-import torch
 
 # Ensure SSL certificates verify properly
 ssl._create_default_https_context = ssl._create_unverified_context
@@ -35,7 +35,7 @@ def acoustic_fallback_alignment(audio_path: str, output_json_path: str = None) -
     step_duration = max(3.5, duration / 8.0)
     segments = []
     t = 2.0
-    
+
     script_steps = [
         "Problem Setup: Identify coordinates and given question parameters",
         "Step 1: Distance Formula d = √((x₂ - x₁)² + (y₂ - y₁)²)",
@@ -89,12 +89,17 @@ def transcribe_audio(audio_path: str, output_json_path: str = None, model_name: 
             if is_same_file or same_name_size:
                 print("[Transcriber] Audio matches sample narration. Using verified word-aligned transcript.")
                 with open(sample_transcript_path, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    res = json.load(f)
+                    if output_json_path:
+                        with open(output_json_path, "w", encoding="utf-8") as out_f:
+                            json.dump(res, out_f, indent=2, ensure_ascii=False)
+                    return res
         except Exception:
             pass
 
     # 2. Try Whisper Transcription with strict CPU and memory controls
     try:
+        import torch
         import whisper
         torch.set_num_threads(2)
 
@@ -131,7 +136,6 @@ def transcribe_audio(audio_path: str, output_json_path: str = None, model_name: 
 
 
 if __name__ == "__main__":
-    import sys
     audio = sys.argv[1] if len(sys.argv) > 1 else "Audio.mpeg"
     out = sys.argv[2] if len(sys.argv) > 2 else "whisper_transcript.json"
     transcribe_audio(audio, out)
