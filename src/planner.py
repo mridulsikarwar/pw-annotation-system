@@ -119,9 +119,10 @@ def generate_generic_plan(transcript_data, font_main, font_sub, font_note):
     return plan
 
 
-def generate_annotation_plan(transcript_data=None, slide_dimensions=(1920, 1080)):
+def generate_annotation_plan(transcript_data=None, slide_dimensions=(1920, 1080), is_sample: bool = False):
     """
     Returns an ordered list of precisely timed annotation actions with exact layout coordinates.
+    For custom user uploads (is_sample=False), dynamically plans annotations from the actual Whisper transcript.
     """
     import os
     font_candidates = [
@@ -143,14 +144,9 @@ def generate_annotation_plan(transcript_data=None, slide_dimensions=(1920, 1080)
         font_sub = font_main
         font_note = font_main
 
-    # Check if this is the sample distance formula audio
-    full_text = ""
-    if transcript_data and "segments" in transcript_data:
-        full_text = " ".join(s.get("text", "") for s in transcript_data["segments"]).lower()
-
-    # If it's a completely different custom audio, use adaptive dynamic planner
-    if full_text and not ("distance" in full_text and ("root" in full_text or "units" in full_text)):
-        print("[Planner] Custom audio detected — synthesizing dynamic annotation layout from Whisper transcript...")
+    # For any custom user upload, dynamically plan annotations from the actual transcript
+    if not is_sample:
+        print("[Planner] Custom audio/presentation detected — synthesizing dynamic handwritten annotations from actual speech transcript...")
         return generate_generic_plan(transcript_data, font_main, font_sub, font_note)
 
     plan = []

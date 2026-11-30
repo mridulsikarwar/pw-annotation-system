@@ -19,6 +19,10 @@ RUN pip install --no-cache-dir torch --extra-index-url https://download.pytorch.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Pre-download Whisper tiny model directly into cache for fast offline inference
+RUN mkdir -p /root/.cache/whisper && \
+    curl -sL -A "Mozilla/5.0" "https://openaipublic.azureedge.net/main/whisper/models/65147644a518d12f04e32d6f3b26facc3f8dd46e5390956a9424a650c0ce22b9/tiny.pt" -o /root/.cache/whisper/tiny.pt
+
 # Copy project files
 COPY . .
 

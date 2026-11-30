@@ -52,7 +52,7 @@ def progress_callback(pct, msg):
         else:
             pipeline_state["current_step"] = 5
 
-def background_generation_worker(bg_path, audio_path, output_video, transcript_path, fps):
+def background_generation_worker(bg_path, audio_path, output_video, transcript_path, fps, is_sample=False):
     global pipeline_state
     try:
         with state_lock:
@@ -67,7 +67,8 @@ def background_generation_worker(bg_path, audio_path, output_video, transcript_p
             output_video_path=output_video,
             transcript_path=transcript_path,
             fps=fps,
-            progress_callback=progress_callback
+            progress_callback=progress_callback,
+            is_sample=is_sample
         )
 
         # Also copy to static final_annotated_solution.mp4 for default links
@@ -991,8 +992,15 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
             except Exception:
                 data = {}
 
-            use_sample = data.get("use_sample", True)
-            fps = int(data.get("fps", 30))
+            has_custom_bg = "bg_data" in data and "bg_name" in data
+            has_custom_audio = "audio_data" in data and "audio_name" in data
+
+            if has_custom_bg or has_custom_audio:
+                use_sample = False
+            else:
+                use_sample = bool(data.get("use_sample", False))
+
+            fps = int(data.get("fps", 15))
 
             # Synchronously reset state immediately before returning
             with state_lock:
@@ -1005,12 +1013,12 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
             run_id = int(time.time())
             bg_path = os.path.join(BASE_DIR, "background_slide.png")
             audio_path = os.path.join(BASE_DIR, "Audio.mpeg")
-            transcript_path = os.path.join(BASE_DIR, "whisper_transcript.json")
+            transcript_path = os.path.join(BASE_DIR, "whisper_transcript.json") if use_sample else None
             output_video = os.path.join(BASE_DIR, f"solution_{run_id}.mp4")
 
             # Check if custom files were uploaded
             if not use_sample:
-                if "bg_data" in data and "bg_name" in data:
+                if has_custom_bg:
                     bg_bytes = base64.b64decode(data["bg_data"])
                     safe_bg_name = f"bg_{run_id}_{os.path.basename(data['bg_name'])}"
                     custom_bg = os.path.join(UPLOAD_DIR, safe_bg_name)
@@ -1019,7 +1027,7 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
                     bg_path = custom_bg
                     del bg_bytes
 
-                if "audio_data" in data and "audio_name" in data:
+                if has_custom_audio:
                     audio_bytes = base64.b64decode(data["audio_data"])
                     safe_audio_name = f"audio_{run_id}_{os.path.basename(data['audio_name'])}"
                     custom_audio = os.path.join(UPLOAD_DIR, safe_audio_name)
@@ -1037,7 +1045,7 @@ class AnnotationServerHandler(BaseHTTPRequestHandler):
             # Launch generation in background thread
             t = threading.Thread(
                 target=background_generation_worker,
-                args=(bg_path, audio_path, output_video, transcript_path, fps),
+                args=(bg_path, audio_path, output_video, transcript_path, fps, use_sample),
                 daemon=True
             )
             t.start()

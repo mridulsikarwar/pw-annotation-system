@@ -211,7 +211,7 @@ def ensure_1080p_canvas(bg_path: str) -> str:
         return bg_path
 
 
-def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcript_path: str = None, fps: int = 30, progress_callback = None):
+def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcript_path: str = None, fps: int = 30, progress_callback = None, is_sample: bool = False):
     """
     Main orchestration function with low-memory controls (<150MB peak).
     """
@@ -220,6 +220,7 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
     print(f"Background: {bg_path}")
     print(f"Audio:      {audio_path}")
     print(f"Output:     {output_video_path}")
+    print(f"Mode:       {'Sample Demo' if is_sample else 'Custom User Upload'}")
     print("=" * 60)
 
     if progress_callback:
@@ -234,14 +235,14 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
 
     # 2. Transcription & Alignment
     if progress_callback:
-        progress_callback(15, "Performing audio speech alignment...")
+        progress_callback(15, "Performing audio speech alignment with Whisper...")
 
-    if transcript_path and os.path.exists(transcript_path):
-        print(f"[Pipeline] Loading existing transcript: {transcript_path}")
+    if is_sample and transcript_path and os.path.exists(transcript_path):
+        print(f"[Pipeline] Loading existing sample transcript: {transcript_path}")
         with open(transcript_path, "r", encoding="utf-8") as f:
             transcript = json.load(f)
     else:
-        transcript = transcribe_audio(audio_path, None)
+        transcript = transcribe_audio(audio_path, None, is_sample=is_sample)
 
     gc.collect()
 
@@ -249,7 +250,7 @@ def run_pipeline(bg_path: str, audio_path: str, output_video_path: str, transcri
     if progress_callback:
         progress_callback(25, "Generating synchronized handwritten layout & spline strokes...")
 
-    plan = generate_annotation_plan(transcript)
+    plan = generate_annotation_plan(transcript, is_sample=is_sample)
     print(f"[Pipeline] Planned {len(plan)} synchronized annotation events.")
 
     # 4. Rendering Setup
