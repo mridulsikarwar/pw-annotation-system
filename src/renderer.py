@@ -85,6 +85,8 @@ class AnnotationRenderer:
                 self.stroke_cache[iid] = [(x, y+22), (x+6, y+26), (x+13, y+46), (x+23, y-4)]
 
     def draw_item(self, d: ImageDraw.ImageDraw, item: dict, p: float, is_active: bool = False):
+        if item.get("type") == "clear_board":
+            return
         col = tuple(item.get("color", [25, 25, 25]))
         it = item["type"]
         iid = item["id"]
@@ -140,7 +142,11 @@ class AnnotationRenderer:
         for item in plan:
             iid = item["id"]
             if iid not in self.baked_ids and t >= item["end_time"]:
-                self.draw_item(self.baked_draw, item, 1.0)
+                if item.get("type") == "clear_board":
+                    self.baked_board = self.bg_img.copy()
+                    self.baked_draw = ImageDraw.Draw(self.baked_board)
+                else:
+                    self.draw_item(self.baked_draw, item, 1.0)
                 self.baked_ids.add(iid)
                 self._last_state_key = None
 

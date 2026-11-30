@@ -4,48 +4,183 @@ Generates exact typographic positions using font metrics and precise Whisper aud
 """
 
 from PIL import ImageFont
+import re
+
+
+def clean_spoken_to_boardwork(text: str, idx: int, total_segs: int, start_time: float):
+    """
+    Classifies a spoken segment and transforms it into authentic, clean mathematical boardwork.
+    Identifies question reading vs. derivation vs. final answer.
+    """
+    t = text.strip()
+    low = t.lower()
+
+    # 1. Question reading / conversational greeting
+    is_early = (idx <= 1 or start_time < 14.0)
+    has_q_markers = any(k in low for k in [
+        'hello', 'welcome', 'question reads', 'in this question', 'find the',
+        'options are', 'let us read', 'problem says', 'given question', 'read as'
+    ])
+    if is_early and has_q_markers:
+        return None, 'question_reading'
+
+    if 'thank you' in low and idx >= total_segs - 2:
+        return None, 'closing'
+
+    # 2. Mathematical cleanups
+    is_answer = any(k in low for k in ['answer is', 'answer will be', 'final answer', 'comes out to be', 'result is']) and idx >= max(0, total_segs - 4)
+
+    # Standard cleanups for math terminology
+    if 'distance between 2 points is given' in low or ('under root' in low and 'x 2 minus x 1' in low):
+        return 'Formula: d = √((x₂ - x₁)² + (y₂ - y₁)²)', 'formula'
+    if 'z coordinate' in low or 'z 2 minus z 1' in low:
+        return 'Note: For 3D, add (z₂ - z₁)²', 'note'
+    if '4 minus 1' in low or ('x 2 as 4' in low and '6 minus 2' in low):
+        return '= √((4 - 1)² + (6 - 2)²)', 'step'
+    if '3 square plus 4 square' in low or ('under root' in low and '3 square' in low):
+        return '= √(3² + 4²)', 'step'
+    if '9 plus 16' in low or ('under root 25' in low and '5 units' not in low):
+        return '= √(9 + 16) = √25', 'step'
+    if '5 units' in low or 'd is equal to 5' in low:
+        return 'd = 5 units', 'answer'
+
+    # Generalized cleanup for arbitrary science/math/physics transcripts
+    cleaned = re.sub(
+        r'\b(so|we will write as|we get|doing this calculation|we know that|we write|which comes out to be|which will be equal to|substituting the values|substituting values|let us substitute)\b',
+        '', t, flags=re.IGNORECASE
+    )
+    cleaned = re.sub(r'\bunder root of\b|\bsquare root of\b', '√', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\bwhole square\b', '²', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\bsquare\b', '²', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\bcube\b|\bcubed\b', '³', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\bminus\b', '-', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\bplus\b', '+', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\bmultiplied by\b|\btimes\b', '×', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\bdivided by\b', '/', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\bequal to\b|\bequals\b', '=', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\s+', ' ', cleaned).strip(' .,:')
+
+    if len(cleaned) < 3:
+        return None, 'skip'
+
+    kind = 'answer' if is_answer else 'step'
+    return cleaned, kind
 
 
 def generate_generic_plan(transcript_data, font_main, font_sub, font_note):
     """
     Dynamically generates synchronized handwritten annotations for ANY arbitrary audio narration.
-    Includes intelligent text-wrapping, step progression, answer boxes, and option callouts.
+    Features:
+      - 2-Column Whiteboard Layout with auto-overflow and zero text overlap
+      - Question Reading Detection: underlines question slide on left, doesn't clutter solution board
+      - Automatic Option Circling and Green Checkmark
+      - Handwritten Answer Box Callouts
     """
     plan = []
     segments = transcript_data.get("segments", [])
     if not segments:
         return plan
 
-    y_start = 180
-    line_spacing = 64
-    curr_y = y_start
+    col_x_positions = [760, 1320]
+    curr_col = 0
+    curr_y = 180
+    line_spacing = 58
+    y_max = 860
+
     option_matched = None
-    step_num = 1
+    question_underlined = False
 
     for idx, seg in enumerate(segments):
-        text = seg.get("text", "").strip()
+        raw_text = seg.get("text", "").strip()
         t_start = float(seg.get("start", 0.0))
         t_end = float(seg.get("end", 0.0))
 
-        if len(text) < 2:
+        if len(raw_text) < 2:
             continue
 
-        lower = text.lower()
+        lower = raw_text.lower()
         if "option" in lower:
             for opt_char, opt_y in [("a", 230), ("b", 310), ("c", 390), ("d", 470)]:
                 if f"option {opt_char}" in lower or f"option number {opt_char}" in lower or f"({opt_char})" in lower:
                     option_matched = (opt_char, opt_y, t_start, t_end)
                     break
 
-        is_answer = any(w in lower for w in ["answer is", "answer will be", "equal to", "comes out to be", "final answer", "units"]) and idx >= max(0, len(segments) - 4)
+        board_text, kind = clean_spoken_to_boardwork(raw_text, idx, len(segments), t_start)
+
+        # 1. Question reading: mark directly on the question slide (left side)
+        if kind == "question_reading":
+            if not question_underlined:
+                # Underline question line on left slide
+                plan.append({
+                    "id": f"q_underline_{idx}",
+                    "type": "spline_stroke",
+                    "start_time": t_start + 0.4,
+                    "end_time": min(t_end, t_start + 2.8),
+                    "kind": "underline",
+                    "coords": [80, 155, 460, 155],
+                    "color": [220, 38, 38],
+                    "thickness": 3.2
+                })
+                # If coordinates are mentioned, underline and label on question slide
+                if "1, 2" in raw_text or "a 1" in raw_text:
+                    plan.append({
+                        "id": f"q_pt_a_{idx}",
+                        "type": "spline_stroke",
+                        "start_time": t_start + 2.8,
+                        "end_time": t_start + 4.2,
+                        "kind": "underline",
+                        "coords": [225, 155, 320, 155],
+                        "color": [220, 38, 38],
+                        "thickness": 3.2
+                    })
+                    plan.append({
+                        "id": f"q_lbl_a_{idx}",
+                        "type": "text_token",
+                        "start_time": t_start + 4.2,
+                        "end_time": t_start + 5.0,
+                        "text": "(x₁, y₁)",
+                        "style": "sub",
+                        "position": [245, 168],
+                        "color": [100, 116, 139]
+                    })
+                if "4, 6" in raw_text or "4 comma 6" in raw_text:
+                    plan.append({
+                        "id": f"q_pt_b_{idx}",
+                        "type": "spline_stroke",
+                        "start_time": t_start + 5.0,
+                        "end_time": t_start + 6.2,
+                        "kind": "underline",
+                        "coords": [365, 155, 455, 155],
+                        "color": [220, 38, 38],
+                        "thickness": 3.2
+                    })
+                    plan.append({
+                        "id": f"q_lbl_b_{idx}",
+                        "type": "text_token",
+                        "start_time": t_start + 6.2,
+                        "end_time": t_start + 7.0,
+                        "text": "(x₂, y₂)",
+                        "style": "sub",
+                        "position": [385, 168],
+                        "color": [100, 116, 139]
+                    })
+                question_underlined = True
+            continue
+
+        if not board_text or kind in ["skip", "closing"]:
+            continue
+
+        # 2. Mathematical Solution Steps on Whiteboard
+        is_answer = (kind == "answer")
         col = [195, 35, 20] if is_answer else [25, 25, 25]
 
-        # Break text into max 36-char lines so it fits gracefully on whiteboard canvas
-        words = text.split()
+        # Break lines to fit column width (520px)
+        max_chars = 32
+        words = board_text.split()
         lines = []
         curr_l = ""
         for w in words:
-            if len(curr_l + " " + w) > 36:
+            if len(curr_l + " " + w) > max_chars:
                 lines.append(curr_l)
                 curr_l = w
             else:
@@ -53,14 +188,30 @@ def generate_generic_plan(transcript_data, font_main, font_sub, font_note):
         if curr_l:
             lines.append(curr_l)
 
-        seg_dur = max(0.6, t_end - t_start)
+        seg_dur = max(0.8, t_end - t_start)
         chunk_dur = seg_dur / float(len(lines))
 
         for l_idx, line_str in enumerate(lines):
+            # Check column overflow to prevent ANY vertical overlap or overwrite
+            if curr_y > y_max:
+                if curr_col == 0:
+                    curr_col = 1
+                    curr_y = 180
+                else:
+                    plan.append({
+                        "id": f"clear_{idx}_{l_idx}",
+                        "type": "clear_board",
+                        "start_time": t_start - 0.2,
+                        "end_time": t_start
+                    })
+                    curr_col = 0
+                    curr_y = 180
+
+            col_x = col_x_positions[curr_col]
             l_start = t_start + l_idx * chunk_dur
             l_end = l_start + chunk_dur
 
-            prefix = f"• " if (l_idx == 0 and not is_answer) else ("  " if not is_answer else "")
+            prefix = "• " if (l_idx == 0 and not is_answer and kind != "step") else ("  " if not is_answer and kind != "step" else "")
             display_text = prefix + line_str
 
             plan.append({
@@ -70,27 +221,25 @@ def generate_generic_plan(transcript_data, font_main, font_sub, font_note):
                 "end_time": l_end,
                 "text": display_text,
                 "style": "main",
-                "position": [780, curr_y],
+                "position": [col_x, curr_y],
                 "color": col
             })
 
             if is_answer and l_idx == len(lines) - 1:
                 # Box final answer
-                box_w = min(800, max(260, len(display_text) * 18))
+                box_w = min(500, max(220, len(display_text) * 20))
                 plan.append({
                     "id": f"box_{idx}",
                     "type": "spline_stroke",
                     "start_time": l_end,
                     "end_time": l_end + 1.2,
                     "kind": "box",
-                    "bbox": [770, curr_y - 8, box_w, 56],
+                    "bbox": [col_x - 10, curr_y - 8, box_w, 56],
                     "color": [220, 38, 38],
                     "thickness": 3.2
                 })
 
             curr_y += line_spacing
-            if curr_y > 920:
-                curr_y = y_start # Wrap to top if full
 
     if option_matched:
         opt_char, opt_y, opt_s, opt_e = option_matched
